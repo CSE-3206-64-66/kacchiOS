@@ -1,7 +1,13 @@
 # Makefile for kacchiOS
+ifeq ($(shell uname -s),Darwin)
+CC = i686-elf-gcc
+LD = i686-elf-ld
+AS = i686-elf-as
+else
 CC = gcc
 LD = ld
 AS = as
+endif
 
 CFLAGS = -m32 -ffreestanding -O2 -Wall -Wextra -nostdinc \
          -fno-builtin -fno-stack-protector -I.
