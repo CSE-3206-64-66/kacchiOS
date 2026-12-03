@@ -4,11 +4,9 @@
 #include "string.h"
 #include "Kacchi.h"
 #include "memory.h"
+#include "proc_test.h"
 
 #define MAX_INPUT 128
-
-
-#include "memory.h"
 
 void test_memory(void)
 {
@@ -140,6 +138,8 @@ void kmain(void) {
     test_memory();
 
     serial_puts("Memory manager initialized.\n");
+
+    test_process();
     
     /* Print welcome message */
     serial_puts("\n");

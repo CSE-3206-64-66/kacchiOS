@@ -14,7 +14,7 @@ CFLAGS = -m32 -ffreestanding -O2 -Wall -Wextra -nostdinc \
 ASFLAGS = --32
 LDFLAGS = -m elf_i386
 
-OBJS = boot.o kernel.o serial.o string.o memory.o process.o ctxsw.o
+OBJS = boot.o kernel.o serial.o string.o memory.o process.o ctxsw.o proc_test.o
 
 all: kernel.elf
 
