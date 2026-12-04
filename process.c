@@ -1,20 +1,19 @@
 /* process.c - Xinu-style Process Management for kacchiOS
  *
- * Implements the 3-state process model (PR_CURR, PR_READY, PR_FREE/PR_TERMINATED)
+ * Implements the process states PR_CURR, PR_READY, PR_SUSP, PR_RECV, and PR_FREE
  * based on Operating System Design: The Xinu Approach (Chapters 4 & 5).
  *
  * Sections & corresponding Xinu source files:
  *   1. Global Data & Interrupt Control   (initialize.c, intr.S)
- *   2. Queue Management                  (queue.c: newqueue, insert, getfirst, getitem)
- *   3. Process Creation                  (create.c, newpid.c)
- *   4. State Transition & Scheduling     (ready.c, resched.c)
- *   5. Process Termination               (kill.c, userret.c)
- *   6. Utility Functions                 (getpid.c, getprio.c, chprio.c, etc.)
+ *   2. Process Creation                  (create.c, newpid.c)
+ *   3. Process Termination               (kill.c, userret.c)
+ *   4. Utility Functions                 (getpid.c, getprio.c, chprio.c, etc.)
  */
 
 #include "process.h"
 #include "memory.h"
 #include "string.h"
+#include "scheduler.h"
 
 /*========================================================================
  * 1. Global Process Table, Queue Table & Interrupt Control
@@ -25,11 +24,6 @@
 struct procent proctab[NPROC];  /* Process table                            */
 int32_t prcount = 0;            /* Number of active processes               */
 pid32   currpid = NULLPROC;     /* ID of currently executing process        */
-
-struct qentry queuetab[NQENT];  /* Global queue table for ready list        */
-qid16   readylist;              /* Queue ID of the ready list               */
-
-static qid16 nextqid = NPROC;   /* Next available queue head/tail slot      */
 
 /*------------------------------------------------------------------------
  * disable  -  Save EFLAGS and disable maskable interrupts
@@ -71,12 +65,12 @@ status proc_init(void)
         prptr->prstklen = 0;
         prptr->prname[0] = '\0';
         prptr->prparent = 0;
+        prptr->prmsg = 0;
+        prptr->prhasmsg = 0;
     }
 
-    /* Reset queue allocator and create the ready list */
-    nextqid = NPROC;
-    readylist = newqueue();
-    if (readylist == SYSERR) {
+    /* Initialize the scheduler and its ready list */
+    if (scheduler_init() != OK) {
         return SYSERR;
     }
 
@@ -93,123 +87,6 @@ status proc_init(void)
     prcount = 1;
 
     return OK;
-}
-
-/*========================================================================
- * 2. Queue Management (Xinu Chapter 5 - queue.c)
- *========================================================================
- */
-
-/*------------------------------------------------------------------------
- * newqueue  -  Allocate and initialize a queue in the global queue table
- *------------------------------------------------------------------------
- */
-qid16 newqueue(void)
-{
-    qid16 q;
-
-    if (nextqid + 1 >= NQENT) {
-        return SYSERR;
-    }
-
-    q = nextqid;
-    nextqid += 2;
-
-    /* Initialize head and tail nodes to point to each other */
-    queuetab[queuehead(q)].qnext = queuetail(q);
-    queuetab[queuehead(q)].qprev = EMPTY;
-    queuetab[queuehead(q)].qkey  = MAXKEY;
-
-    queuetab[queuetail(q)].qnext = EMPTY;
-    queuetab[queuetail(q)].qprev = queuehead(q);
-    queuetab[queuetail(q)].qkey  = MINKEY;
-
-    return q;
-}
-
-/*------------------------------------------------------------------------
- * insert  -  Insert a process into a queue in descending key order
- *------------------------------------------------------------------------
- */
-status insert(pid32 pid, qid16 q, int32_t key)
-{
-    qid16 curr;                 /* Runs through items in a queue            */
-    qid16 prev;                 /* Holds previous node index                */
-
-    if (isbadqid(q) || isbadpid(pid)) {
-        return SYSERR;
-    }
-
-    curr = firstid(q);
-    while (queuetab[curr].qkey >= key) {
-        curr = queuetab[curr].qnext;
-    }
-
-    /* Insert process between prev node and curr node */
-    prev = queuetab[curr].qprev;
-    queuetab[pid].qnext = curr;
-    queuetab[pid].qprev = prev;
-    queuetab[pid].qkey  = key;
-    queuetab[prev].qnext = pid;
-    queuetab[curr].qprev = pid;
-
-    return OK;
-}
-
-/*------------------------------------------------------------------------
- * getfirst  -  Remove and return the first process from a queue
- *------------------------------------------------------------------------
- */
-pid32 getfirst(qid16 q)
-{
-    pid32 head;
-    pid32 pid;
-
-    if (isbadqid(q)) {
-        return SYSERR;
-    }
-
-    if (isempty(q)) {
-        return EMPTY;
-    }
-
-    head = queuehead(q);
-    pid  = queuetab[head].qnext;
-
-    /* Unlink pid from the queue */
-    queuetab[head].qnext = queuetab[pid].qnext;
-    queuetab[queuetab[pid].qnext].qprev = head;
-    queuetab[pid].qnext = EMPTY;
-    queuetab[pid].qprev = EMPTY;
-
-    return pid;
-}
-
-/*------------------------------------------------------------------------
- * getitem  -  Remove an arbitrary process from a queue
- *------------------------------------------------------------------------
- */
-pid32 getitem(pid32 pid)
-{
-    qid16 prev, next;
-
-    if (isbadpid(pid)) {
-        return SYSERR;
-    }
-
-    prev = queuetab[pid].qprev;
-    next = queuetab[pid].qnext;
-
-    if (prev == EMPTY || next == EMPTY) {
-        return SYSERR;
-    }
-
-    queuetab[prev].qnext = next;
-    queuetab[next].qprev = prev;
-    queuetab[pid].qnext = EMPTY;
-    queuetab[pid].qprev = EMPTY;
-
-    return pid;
 }
 
 /*========================================================================
@@ -288,6 +165,8 @@ pid32 create(
     prptr->prstkbase = (char *)saddr;
     prptr->prstklen  = ssize;
     prptr->prparent  = (pid32)getpid();
+    prptr->prmsg     = 0;
+    prptr->prhasmsg  = 0;
 
     /* Safely copy process name */
     if (name != NULL) {
@@ -340,7 +219,7 @@ pid32 create(
      *   ebp, EFLAGS, ebx, esi, edi
      */
     *--saddr = savsp;           /* %ebp                                     */
-    *--saddr = 0x00000002;      /* EFLAGS (bit 1 reserved=1, IF=0)          */
+    *--saddr = 0x00000202;      /* EFLAGS (reserved bit and IF enabled)     */
     *--saddr = 0;               /* %ebx                                     */
     *--saddr = 0;               /* %esi                                     */
     *--saddr = 0;               /* %edi                                     */
@@ -352,82 +231,6 @@ pid32 create(
 
     restore(mask);
     return pid;
-}
-
-/*========================================================================
- * 4. State Transition & Scheduling (Xinu Chapter 5 - ready.c, resched.c)
- *========================================================================
- */
-
-/*------------------------------------------------------------------------
- * ready  -  Make a process eligible for CPU service
- *------------------------------------------------------------------------
- */
-status ready(pid32 pid)
-{
-    register struct procent *prptr;
-    intmask mask;
-
-    mask = disable();
-    if (isbadpid(pid)) {
-        restore(mask);
-        return SYSERR;
-    }
-
-    prptr = &proctab[pid];
-    if (prptr->prstate == PR_FREE) {
-        restore(mask);
-        return SYSERR;
-    }
-
-    /* Set process state to PR_READY and insert into ready list */
-    prptr->prstate = PR_READY;
-    insert(pid, readylist, prptr->prprio);
-    resched();
-
-    restore(mask);
-    return OK;
-}
-
-/*------------------------------------------------------------------------
- * resched  -  Reschedule processor to highest priority eligible process
- *------------------------------------------------------------------------
- */
-void resched(void)
-{
-    struct procent *ptold;      /* Ptr to table entry for old process       */
-    struct procent *ptnew;      /* Ptr to table entry for new process       */
-    intmask mask;
-
-    mask = disable();
-    ptold = &proctab[currpid];
-
-    if (ptold->prstate == PR_CURR) {
-        /* If current process still has highest priority, keep running it */
-        if (isempty(readylist) || ptold->prprio > firstkey(readylist)) {
-            restore(mask);
-            return;
-        }
-
-        /* Old process will no longer remain current: move to PR_READY */
-        ptold->prstate = PR_READY;
-        insert(currpid, readylist, ptold->prprio);
-    }
-
-    /* Force context switch to highest priority ready process */
-    if (isempty(readylist)) {
-        restore(mask);
-        return;
-    }
-
-    currpid = getfirst(readylist);
-    ptnew = &proctab[currpid];
-    ptnew->prstate = PR_CURR;
-
-    ctxsw(&ptold->prstkptr, &ptnew->prstkptr);
-
-    /* Old process resumes here when scheduled again */
-    restore(mask);
 }
 
 /*========================================================================
@@ -481,6 +284,8 @@ status kill(pid32 pid)
     prptr->prstkptr  = NULL;
     prptr->prstkbase = NULL;
     prptr->prstklen  = 0;
+    prptr->prmsg     = 0;
+    prptr->prhasmsg  = 0;
 
     restore(mask);
     return OK;
@@ -493,6 +298,126 @@ status kill(pid32 pid)
 void userret(void)
 {
     kill(getpid());             /* Terminate the currently running process  */
+}
+
+/*------------------------------------------------------------------------
+ * suspend - Suspend a current or ready process
+ *------------------------------------------------------------------------
+ */
+pri16 suspend(pid32 pid)
+{
+    intmask mask;
+    struct procent *prptr;
+    pri16 oldprio;
+    uint16_t oldstate;
+
+    mask = disable();
+    if (isbadpid(pid) || pid == NULLPROC) {
+        restore(mask);
+        return (pri16)SYSERR;
+    }
+
+    prptr = &proctab[pid];
+    oldstate = prptr->prstate;
+    if (oldstate != PR_CURR && oldstate != PR_READY) {
+        restore(mask);
+        return (pri16)SYSERR;
+    }
+
+    oldprio = prptr->prprio;
+    if (oldstate == PR_READY && getitem(pid) == SYSERR) {
+        restore(mask);
+        return (pri16)SYSERR;
+    }
+
+    prptr->prstate = PR_SUSP;
+    if (oldstate == PR_CURR) {
+        resched();
+    }
+
+    restore(mask);
+    return oldprio;
+}
+
+/*------------------------------------------------------------------------
+ * resume - Make a suspended process ready to run
+ *------------------------------------------------------------------------
+ */
+status resume(pid32 pid)
+{
+    intmask mask;
+
+    mask = disable();
+    if (isbadpid(pid) || proctab[pid].prstate != PR_SUSP) {
+        restore(mask);
+        return SYSERR;
+    }
+
+    if (ready(pid) == SYSERR) {
+        restore(mask);
+        return SYSERR;
+    }
+
+    restore(mask);
+    return OK;
+}
+
+/*------------------------------------------------------------------------
+ * receive - Receive one message, blocking until one is available
+ *------------------------------------------------------------------------
+ */
+int32_t receive(void)
+{
+    intmask mask;
+    struct procent *prptr;
+    int32_t msg;
+
+    mask = disable();
+    prptr = &proctab[currpid];
+
+    while (!prptr->prhasmsg) {
+        prptr->prstate = PR_RECV;
+        resched();
+    }
+
+    msg = prptr->prmsg;
+    prptr->prhasmsg = 0;
+    restore(mask);
+    return msg;
+}
+
+/*------------------------------------------------------------------------
+ * send - Send one message to a process
+ *------------------------------------------------------------------------
+ */
+status send(pid32 pid, int32_t msg)
+{
+    intmask mask;
+    struct procent *prptr;
+
+    mask = disable();
+    if (isbadpid(pid) || proctab[pid].prstate == PR_FREE) {
+        restore(mask);
+        return SYSERR;
+    }
+
+    prptr = &proctab[pid];
+    if (prptr->prhasmsg) {
+        restore(mask);
+        return SYSERR;
+    }
+
+    prptr->prmsg = msg;
+    prptr->prhasmsg = 1;
+
+    if (prptr->prstate == PR_RECV && ready(pid) == SYSERR) {
+        prptr->prhasmsg = 0;
+        restore(mask);
+        return SYSERR;
+    }
+
+    restore(mask);
+    return OK;
 }
 
 /*========================================================================

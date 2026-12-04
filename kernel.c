@@ -5,8 +5,79 @@
 #include "Kacchi.h"
 #include "memory.h"
 #include "proc_test.h"
+#include "process.h"
+#include "scheduler.h"
+#include "clock.h"
 
 #define MAX_INPUT 128
+
+static void serial_put_uint(uint32_t value)
+{
+    char digits[10];
+    int count = 0;
+
+    if (value == 0) {
+        serial_putc('0');
+        return;
+    }
+
+    while (value > 0) {
+        digits[count++] = (char)('0' + value % 10U);
+        value /= 10U;
+    }
+
+    while (count > 0) {
+        serial_putc(digits[--count]);
+    }
+}
+
+static int handle_shell_command(const char *input)
+{
+    uint32_t value = 0;
+    uint32_t digit;
+    int i;
+
+    if (strcmp(input, "quantum") == 0) {
+        serial_puts("Current quantum: ");
+        serial_put_uint(quantum);
+        serial_puts(" ticks\n");
+        return 1;
+    }
+
+    if (input[0] != 'q' || input[1] != 'u' || input[2] != 'a' ||
+        input[3] != 'n' || input[4] != 't' || input[5] != 'u' ||
+        input[6] != 'm' || input[7] != ' ') {
+        return 0;
+    }
+
+    i = 8;
+    if (input[i] < '0' || input[i] > '9') {
+        serial_puts("Usage: quantum <positive tick count>\n");
+        return 1;
+    }
+
+    while (input[i] >= '0' && input[i] <= '9') {
+        digit = (uint32_t)(input[i] - '0');
+        if (value > (0xFFFFFFFFU - digit) / 10U) {
+            serial_puts("Quantum is too large\n");
+            return 1;
+        }
+        value = value * 10U + digit;
+        i++;
+    }
+
+    if (input[i] != '\0' || value == 0) {
+        serial_puts("Usage: quantum <positive tick count>\n");
+    } else if (set_quantum(value) == OK) {
+        serial_puts("Quantum set to ");
+        serial_put_uint(quantum);
+        serial_puts(" ticks\n");
+    } else {
+        serial_puts("Unable to set quantum\n");
+    }
+
+    return 1;
+}
 
 void test_memory(void)
 {
@@ -139,6 +210,21 @@ void kmain(void) {
 
     serial_puts("Memory manager initialized.\n");
 
+    if (proc_init() != OK) {
+        serial_puts("Process manager initialization failed!\n");
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+
+    if (clock_init() != OK) {
+        serial_puts("Clock initialization failed!\n");
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+
+    serial_puts("Process manager and 1 ms clock initialized.\n");
     test_process();
     
     /* Print welcome message */
@@ -176,8 +262,7 @@ void kmain(void) {
             }
         }
         
-        /* Echo back the input */
-        if (pos > 0) {
+        if (pos > 0 && !handle_shell_command(input)) {
             serial_puts("You typed: ");
             serial_puts(input);
             serial_puts("\n");

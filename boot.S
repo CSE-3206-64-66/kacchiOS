@@ -17,6 +17,7 @@ stack_top:
 
 start:
     cli                             /* disable interrupts */
+    cld                             /* Ensure forward string operations */
     mov $stack_top, %esp           /* set up stack */
     
     /* Clear BSS section */
