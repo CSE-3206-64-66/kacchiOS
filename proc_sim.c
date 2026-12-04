@@ -5,12 +5,12 @@
  * [SIMULATION CODE - NOT PART OF CORE OS]
  *
  * This file is an independent simulation testbench to verify kacchiOS process
- * management (process.h, process.c, ctxsw.S) without modifying any existing
- * OS files (kernel.c, memory.c, Makefile, etc.).
+ * management (process.h, process.c, scheduler.c, clock.c, and ctxsw.S).
  *
  * How it works:
  *   Instead of linking kernel.o, this file provides kmain() and is linked
- *   with boot.o, serial.o, string.o, memory.o, process.o, and ctxsw.o to
+ * with boot.o, serial.o, string.o, memory.o, process.o, scheduler.o,
+ * clock.o, irq.o, and ctxsw.o to
  *   boot directly in QEMU and exercise real x86 context switches.
  * ============================================================================
  */
@@ -21,6 +21,8 @@
 #include "string.h"
 #include "memory.h"
 #include "process.h"
+#include "scheduler.h"
+#include "clock.h"
 
 /*------------------------------------------------------------------------
  * [SIMULATION HELPER] Print a signed 32-bit integer over serial
@@ -187,6 +189,7 @@ void kmain(void)
 {
     uint32_t mem_before;
     uint32_t mem_after;
+    uint32_t flags;
 
     serial_init();
     serial_puts("\n====================================================\n");
@@ -203,6 +206,7 @@ void kmain(void)
     /* --- Phase 1: Initialization --- */
     serial_puts("\n[Phase 1] Testing proc_init()...\n");
     sim_check(proc_init() == OK, "proc_init() returned OK");
+    sim_check(clock_init() == OK, "clock_init() installed the 1 ms timer");
     sim_check(getpid() == NULLPROC, "Initial currpid is NULLPROC (0)");
     sim_check(getprcount() == 1, "Initial prcount is 1");
     sim_check(getstate(NULLPROC) == PR_CURR, "NULLPROC state is PR_CURR");
@@ -215,6 +219,7 @@ void kmain(void)
     sim_check(create(NULL, INITSTK, 10, "bad", 0) == SYSERR, "create(NULL) returns SYSERR");
     sim_check(create((void *)sim_worker_a, INITSTK, 0, "bad", 0) == SYSERR, "create(prio=0) returns SYSERR");
 
+    __asm__ volatile ("pushfl; popl %0; cli" : "=r"(flags) :: "memory");
     pid_a = create((void *)sim_worker_a, INITSTK, 10, "worker_a", 2, 100, 200);
     pid_b = create((void *)sim_worker_b, INITSTK, 30, "worker_b", 1, 42);
 
@@ -224,6 +229,8 @@ void kmain(void)
     sim_check(getstate(pid_b) == PR_READY, "worker_b initial state is PR_READY");
     sim_check(getprio(pid_a) == 10 && getprio(pid_b) == 30, "getprio() returns expected priorities");
     sim_check(strcmp(getpname(pid_a), "worker_a") == 0, "getpname(pid_a) == 'worker_a'");
+
+    __asm__ volatile ("pushl %0; popfl" :: "r"(flags) : "memory", "cc");
 
     /* --- Phase 3: Scheduling, Context Switch, userret, chprio, kill --- */
     serial_puts("\n[Phase 3] Calling resched() to start process execution...\n");

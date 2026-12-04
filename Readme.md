@@ -15,15 +15,21 @@ kacchiOS is a simple, bare-metal operating system built from scratch for educati
 - ✅ **Multiboot-compliant bootloader** - Boots via GRUB/QEMU
 - ✅ **Serial I/O driver** (COM1) - Communication via serial port
 - ✅ **Null process** - Single process that reads and echoes input
+- ✅ **Memory manager** - Aligned allocation, deallocation, and free-block coalescing
+- ✅ **Priority process scheduler** - Process creation, context switching, suspension, and resumption
+- ✅ **PIT clock preemption** - 1 ms timer ticks and configurable process quantum
+- ✅ **One-message IPC** - Blocking receive and process-to-process send
 - ✅ **Basic string utilities** - Essential string operations
 - ✅ **Clean, documented code** - Easy to understand and extend
 
 ### Future Extensions (Student Assignments)
 
 Students will extend kacchiOS by implementing:
-- 📝 **Memory Manager**
-- 📝 **Process Manager**
-- 📝 **Scheduler**
+- 📝 **Timer-driven scheduling** - Clock interrupts, time slices, and round-robin scheduling
+- 📝 **Process blocking and sleep queues**
+- 📝 **Virtual memory and paging**
+- 📝 **System calls and user/kernel privilege separation**
+- 📝 **Keyboard, storage, and filesystem support**
 
 ## 🚀 Quick Start
 
@@ -74,6 +80,17 @@ Type something and press Enter - it will echo back!
 kacchiOS/
 ├── boot.S          # Bootloader entry point (Assembly)
 ├── kernel.c        # Main kernel (null process)
+├── memory.c        # Kernel heap and stack allocator
+├── memory.h        # Memory manager interface
+├── process.c       # Process table, creation, IPC, and lifecycle
+├── process.h       # Process structures and API
+├── scheduler.c     # Ready queue and priority scheduler
+├── scheduler.h     # Scheduler interface
+├── clock.c         # PIC/PIT initialization and clock interrupt handler
+├── clock.h         # Clock interface and tick counter
+├── irq.S           # IRQ0 interrupt entry stub
+├── ctxsw.S         # x86 context switch
+├── proc_test.c/.h  # Process, scheduler, and IPC tests
 ├── serial.c        # Serial port driver (COM1)
 ├── serial.h        # Serial driver interface
 ├── string.c        # String utility functions
