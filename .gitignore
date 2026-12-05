@@ -1,2 +1,2 @@
-/*.o
-/kernel.elf
+/src/*.o
+/src/kernel.elf
