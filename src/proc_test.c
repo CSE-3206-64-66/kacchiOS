@@ -268,6 +268,23 @@ void test_process(void)
     uint32_t mem_after;
     uint32_t flags;
 
+    proc_test_step = 0;
+    test_pid_a = -1;
+    test_pid_b = -1;
+    test_pid_c = -1;
+    test_pid_susp = -1;
+    test_pid_receiver = -1;
+    test_pid_sender = -1;
+    test_pid_mailbox = -1;
+    test_pid_mail_sender = -1;
+    suspend_returned = 0;
+    receiver_got_message = 0;
+    sender_slot_check = 0;
+    mailbox_got_message = 0;
+    mailbox_slot_check = 0;
+    quantum_worker_a_runs = 0;
+    quantum_worker_b_runs = 0;
+
     serial_puts("\n--- Process Manager Test ---\n");
 
     if (getpid() == NULLPROC && getprcount() == 1 &&
