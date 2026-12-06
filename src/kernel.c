@@ -9,6 +9,7 @@
 #include "process.h"
 #include "scheduler.h"
 #include "clock.h"
+#include "visualization.h"
 
 #define MAX_INPUT 128
 
@@ -45,6 +46,11 @@ static int handle_shell_command(const char *input)
 
     if (strcmp(input, "process_test") == 0) {
         test_process();
+        return 1;
+    }
+
+    if (strcmp(input, "visualize") == 0) {
+        visualize();
         return 1;
     }
 
