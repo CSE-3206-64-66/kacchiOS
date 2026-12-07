@@ -1,8 +1,4 @@
-/* process.h - Xinu-style process management definitions for kacchiOS
- *
- * Adapted from: Operating System Design: The Xinu Approach (Chapters 4 & 5)
- * Integrates with kacchiOS types (types.h, Kacchi.h) and memory manager (memory.h).
- */
+
 
 #ifndef PROCESS_H
 #define PROCESS_H
@@ -10,19 +6,12 @@
 #include "types.h"
 #include "Kacchi.h"
 
-/*------------------------------------------------------------------------
- * Xinu Basic Type Aliases (adapted to kacchiOS types.h)
- *------------------------------------------------------------------------
- */
 typedef int32_t  pid32;     /* Process ID                               */
 typedef int16_t  pri16;     /* Process priority                         */
 typedef int32_t  status;    /* Return status (OK or SYSERR)             */
 typedef uint32_t intmask;   /* Saved interrupt mask (x86 EFLAGS)        */
 
-/*------------------------------------------------------------------------
- * Process Table & System Constants (Xinu Chapter 4)
- *------------------------------------------------------------------------
- */
+
 #ifndef NPROC
 #define NPROC       30      /* Maximum number of processes              */
 #endif
@@ -35,45 +24,34 @@ typedef uint32_t intmask;   /* Saved interrupt mask (x86 EFLAGS)        */
 #define INITRET     userret /* Address to which process returns         */
 #define MINSTK      400     /* Minimum process stack size (bytes)       */
 
-/*------------------------------------------------------------------------
- * Process State Constants
- *------------------------------------------------------------------------
- * In Xinu, PR_FREE represents an unused/terminated process table slot.
- * PR_TERMINATED / PR_TERM are provided as aliases for clarity.
- */
-#define PR_FREE         0   /* Process table entry is unused/terminated */
+
+#define PR_FREE         0   
 #define PR_TERMINATED   PR_FREE
 #define PR_TERM         PR_FREE
-#define PR_CURR         1   /* Process is currently running             */
-#define PR_READY        2   /* Process is on ready queue                */
-#define PR_SUSP         3   /* Process is suspended                      */
-#define PR_RECV         4   /* Process is waiting for a message           */
+#define PR_CURR         1   
+#define PR_READY        2   
+#define PR_SUSP         3   
+#define PR_RECV         4  
 
-/*------------------------------------------------------------------------
- * Process Control Block / Process Table Entry (Xinu Chapter 4)
- *------------------------------------------------------------------------
- */
-struct procent {            /* Entry in the process table               */
-    uint16_t prstate;       /* Process state: PR_CURR, PR_READY, PR_FREE*/
-    pri16    prprio;        /* Process priority                         */
-    char     *prstkptr;     /* Saved stack pointer                      */
-    char     *prstkbase;    /* Base of run time stack                   */
-    uint32_t prstklen;      /* Stack length in bytes                    */
-    char     prname[PNMLEN];/* Process name                             */
-    pid32    prparent;      /* ID of the creating process               */
-    int32_t  prmsg;         /* One-slot IPC message                      */
-    uint8_t  prhasmsg;       /* Nonzero when prmsg contains a message     */
+/* Entry in the process table               */
+struct procent {            
+    uint16_t prstate;       
+    pri16    prprio;       
+    char     *prstkptr;     
+    char     *prstkbase;   
+    uint32_t prstklen;      
+    char     prname[PNMLEN];
+    pid32    prparent;     
+    int32_t  prmsg;        
+    uint8_t  prhasmsg;      
 };
 
 /* Global process table & state variables */
 extern struct procent proctab[];
-extern int32_t prcount;     /* Currently active processes               */
-extern pid32   currpid;     /* Currently executing process              */
+extern int32_t prcount;     
+extern pid32   currpid;     
 
-/*------------------------------------------------------------------------
- * Inline Validation & Stack Deallocation Macros
- *------------------------------------------------------------------------
- */
+
 /* Check for invalid process ID */
 #define isbadpid(x)     (((pid32)(x) < 0) || ((pid32)(x) >= NPROC))
 
@@ -81,10 +59,7 @@ extern pid32   currpid;     /* Currently executing process              */
 #define freestk(paddr, len) \
     freemem((char *)((uint32_t)(paddr) - (uint32_t)(len) + sizeof(uint32_t)), (uint32_t)(len))
 
-/*------------------------------------------------------------------------
- * Process Management Function Prototypes (Chapters 4 & 5)
- *------------------------------------------------------------------------
- */
+
 
 /* Initialization */
 status  proc_init(void);
@@ -99,7 +74,7 @@ status  resume(pid32 pid);
 int32_t receive(void);
 status  send(pid32 pid, int32_t msg);
 
-/* Context switch primitive (Chapter 5) */
+
 void    ctxsw(char **old_sp, char **new_sp);
 
 /* Utility Functions for Process-Specific Information */

@@ -1,34 +1,16 @@
-/* process.c - Xinu-style Process Management for kacchiOS
- *
- * Implements the process states PR_CURR, PR_READY, PR_SUSP, PR_RECV, and PR_FREE
- * based on Operating System Design: The Xinu Approach (Chapters 4 & 5).
- *
- * Sections & corresponding Xinu source files:
- *   1. Global Data & Interrupt Control   (initialize.c, intr.S)
- *   2. Process Creation                  (create.c, newpid.c)
- *   3. Process Termination               (kill.c, userret.c)
- *   4. Utility Functions                 (getpid.c, getprio.c, chprio.c, etc.)
- */
 
 #include "process.h"
 #include "memory.h"
 #include "string.h"
 #include "scheduler.h"
 
-/*========================================================================
- * 1. Global Process Table, Queue Table & Interrupt Control
- *    (Xinu: initialize.c, intr.S)
- *========================================================================
- */
+
 
 struct procent proctab[NPROC];  /* Process table                            */
 int32_t prcount = 0;            /* Number of active processes               */
 pid32   currpid = NULLPROC;     /* ID of currently executing process        */
 
-/*------------------------------------------------------------------------
- * disable  -  Save EFLAGS and disable maskable interrupts
- *------------------------------------------------------------------------
- */
+
 static inline intmask disable(void)
 {
     intmask mask;
@@ -36,20 +18,13 @@ static inline intmask disable(void)
     return mask;
 }
 
-/*------------------------------------------------------------------------
- * restore  -  Restore saved EFLAGS (re-enabling interrupts if previously on)
- *------------------------------------------------------------------------
- */
+
 static inline void restore(intmask mask)
 {
     __asm__ volatile ("pushl %0; popfl" :: "r"(mask) : "memory", "cc");
 }
 
-/*------------------------------------------------------------------------
- * proc_init  -  Initialize process table, ready queue, and null process
- *               (Adapted from Xinu initialize.c / sysinit)
- *------------------------------------------------------------------------
- */
+
 status proc_init(void)
 {
     int32_t i;
@@ -89,15 +64,6 @@ status proc_init(void)
     return OK;
 }
 
-/*========================================================================
- * 3. Process Creation (Xinu Chapter 4 - newpid.c, create.c)
- *========================================================================
- */
-
-/*------------------------------------------------------------------------
- * newpid  -  Obtain a new (free) process ID
- *------------------------------------------------------------------------
- */
 static pid32 newpid(void)
 {
     uint32_t i;                 /* Iterate through all NPROC slots          */
@@ -114,10 +80,7 @@ static pid32 newpid(void)
     return (pid32)SYSERR;
 }
 
-/*------------------------------------------------------------------------
- * create  -  Create a process to start running a function on x86
- *------------------------------------------------------------------------
- */
+
 pid32 create(
     void        *funcaddr,      /* Address of the function to run           */
     uint32_t    ssize,          /* Stack size in bytes                      */
@@ -178,11 +141,7 @@ pid32 create(
         prptr->prname[0] = '\0';
     }
 
-    /*
-     * Build the initial stack frame so ctxsw() can switch to this process.
-     * Note: saddr points to the top-most 32-bit word of the allocated stack.
-     * On x86, the stack grows downward toward lower memory addresses.
-     */
+  
     *saddr = 0xDEADBEEF;        /* Stack canary / magic sentinel at top     */
     savsp = (uint32_t)saddr;
 
@@ -218,11 +177,11 @@ pid32 create(
     /* Push initial register context matching ctxsw.S pop order:
      *   ebp, EFLAGS, ebx, esi, edi
      */
-    *--saddr = savsp;           /* %ebp                                     */
-    *--saddr = 0x00000202;      /* EFLAGS (reserved bit and IF enabled)     */
-    *--saddr = 0;               /* %ebx                                     */
-    *--saddr = 0;               /* %esi                                     */
-    *--saddr = 0;               /* %edi                                     */
+    *--saddr = savsp;           
+    *--saddr = 0x00000202;     
+    *--saddr = 0;              
+    *--saddr = 0;              
+    *--saddr = 0;               
 
     prptr->prstkptr = (char *)saddr;
 
@@ -509,8 +468,7 @@ int32_t getstate(pid32 pid)
 }
 
 /*------------------------------------------------------------------------
- * getpname  -  Return the name string of a process
- *------------------------------------------------------------------------
+  getpname  -  Return the name string of a process
  */
 const char *getpname(pid32 pid)
 {
